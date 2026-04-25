@@ -319,7 +319,14 @@ export async function getQuizAnalytics(limit = 12): Promise<QuizAnalytics> {
       latestCreatedAt: summary.latestCreatedAt,
     }))
     .sort((left, right) => right.latestCreatedAt.localeCompare(left.latestCreatedAt) || left.name.localeCompare(right.name))
-    .map(({ latestCreatedAt, ...summary }) => (latestCreatedAt, summary));
+    .map(({ name, totalResults, averageCorrect, averageAccuracy, latestAccuracy, latestTestOptions }) => ({
+      name,
+      totalResults,
+      averageCorrect,
+      averageAccuracy,
+      latestAccuracy,
+      latestTestOptions,
+    }));
   const topMissedFacts = Array.from(factMap.values())
     .sort((left, right) => right.misses - left.misses || right.timeouts - left.timeouts || right.wrongs - left.wrongs)
     .slice(0, 10);
