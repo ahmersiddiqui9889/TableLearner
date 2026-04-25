@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type Phase = "setup" | "quiz" | "done";
@@ -49,6 +50,7 @@ export default function Home() {
   const [minTableInput, setMinTableInput] = useState("2");
   const [maxTableInput, setMaxTableInput] = useState("5");
   const [questionCountInput, setQuestionCountInput] = useState("10");
+  const [userNameInput, setUserNameInput] = useState("");
   const [formError, setFormError] = useState("");
 
   const [config, setConfig] = useState<QuizConfig | null>(null);
@@ -58,9 +60,12 @@ export default function Home() {
   const [answerInput, setAnswerInput] = useState("");
   const [feedback, setFeedback] = useState("");
   const [locked, setLocked] = useState(false);
+  const [resultSaveState, setResultSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [resultSaveError, setResultSaveError] = useState("");
 
   const startedAtRef = useRef<number>(0);
   const attemptCommittedRef = useRef(false);
+  const resultSubmittedRef = useRef(false);
   const answerInputRef = useRef<HTMLInputElement | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(10);
 
@@ -76,10 +81,21 @@ export default function Home() {
     [attempts]
   );
 
+  const timeoutPositions = useMemo(
+    () =>
+      new Set(
+        attempts
+          .filter((attempt) => !attempt.correct && attempt.reason === "timeout")
+          .map((attempt) => `${attempt.question.left}-${attempt.question.right}`)
+      ),
+    [attempts]
+  );
+
   const wrongCount = attempts.filter((attempt) => !attempt.correct).length;
   const correctCount = attempts.length - wrongCount;
+  const trimmedUserName = userNameInput.trim();
   const resultMinTable = config?.minTable ?? TABLE_MIN;
-  const resultMaxTable = config?.maxTable ?? TABLE_MAX;
+  const resultMaxTable = config?.maxTable ?? TABLE_END_MAX;
   const resultRowRange = Array.from(
     { length: resultMaxTable - resultMinTable + 1 },
     (_, idx) => resultMinTable + idx
@@ -98,6 +114,9 @@ export default function Home() {
     setAnswerInput("");
     setFeedback("");
     setLocked(false);
+    setResultSaveState("idle");
+    setResultSaveError("");
+    resultSubmittedRef.current = false;
     setSecondsLeft(10);
     startedAtRef.current = Date.now();
     setPhase("quiz");
@@ -109,7 +128,6 @@ export default function Home() {
     const minTable = Number(minTableInput);
     const maxTable = Number(maxTableInput);
     const questionCount = Number(questionCountInput);
-
     if (
       Number.isNaN(minTable) ||
       Number.isNaN(maxTable) ||
@@ -127,7 +145,12 @@ export default function Home() {
     }
 
     if (questionCount < 1 || questionCount > 100) {
-      setFormError("Question count must be between 1 and 1000.");
+      setFormError("Question count must be between 1 and 100.");
+      return;
+    }
+
+    if (trimmedUserName.length === 0) {
+      setFormError("Please enter your name.");
       return;
     }
 
@@ -229,6 +252,43 @@ export default function Home() {
     return () => window.cancelAnimationFrame(frameId);
   }, [phase, currentIndex, locked, currentQuestion]);
 
+  useEffect(() => {
+    if (phase !== "done" || !config || attempts.length === 0 || resultSubmittedRef.current) {
+      return;
+    }
+
+    resultSubmittedRef.current = true;
+    setResultSaveState("saving");
+    setResultSaveError("");
+
+    void (async () => {
+      try {
+        const response = await fetch("/api/results", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            userName: trimmedUserName,
+            config,
+            attempts,
+          }),
+        });
+
+        const payload = (await response.json().catch(() => null)) as { error?: string; ok?: boolean } | null;
+
+        if (!response.ok) {
+          throw new Error(payload?.error ?? "Failed to save quiz result.");
+        }
+
+        setResultSaveState("saved");
+      } catch (error) {
+        setResultSaveState("error");
+        setResultSaveError(error instanceof Error ? error.message : "Failed to save quiz result.");
+      }
+    })();
+  }, [attempts, config, phase, trimmedUserName]);
+
   function onAnswerSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!currentQuestion || locked) {
@@ -257,7 +317,18 @@ export default function Home() {
             Choose your table range and question count. You get 10 seconds per question.
           </p>
 
-          <form className="mt-8 grid gap-4 sm:grid-cols-3" onSubmit={onStartSubmit}>
+          <form className="mt-8 grid gap-4 sm:grid-cols-4" onSubmit={onStartSubmit}>
+            <label className="flex flex-col gap-2 text-sm font-medium text-emerald-900">
+              Your name
+              <input
+                type="text"
+                value={userNameInput}
+                onChange={(event) => setUserNameInput(event.target.value)}
+                className="rounded-xl border border-emerald-300 px-3 py-2 outline-none focus:border-emerald-500"
+                placeholder="Enter your name"
+              />
+            </label>
+
             <label className="flex flex-col gap-2 text-sm font-medium text-emerald-900">
               Start table
               <input
@@ -296,14 +367,23 @@ export default function Home() {
 
             <button
               type="submit"
-              className="sm:col-span-3 rounded-xl bg-emerald-700 px-4 py-3 text-base font-semibold text-white transition hover:bg-emerald-600"
+              className="sm:col-span-4 rounded-xl bg-emerald-700 px-4 py-3 text-base font-semibold text-white transition hover:bg-emerald-600"
             >
               Start quiz
             </button>
           </form>
 
+          <div className="mt-4 flex justify-end">
+            <Link
+              href="/results"
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-900 transition hover:border-slate-400 hover:bg-slate-50"
+            >
+              View results
+            </Link>
+          </div>
+
           {formError && (
-            <p className="mt-4 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <p className="mt-4 rounded-xl border-l-4 border-red-600 bg-red-100 px-4 py-3 text-sm font-semibold text-red-900 shadow-sm ring-1 ring-red-200">
               {formError}
             </p>
           )}
@@ -373,6 +453,12 @@ export default function Home() {
             : `You missed ${wrongCount} question${wrongCount === 1 ? "" : "s"}. Review the highlighted cells in the table below.`}
         </p>
 
+        <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+          {resultSaveState === "saving" && "Saving your result to MongoDB..."}
+          {resultSaveState === "saved" && "Result saved. Open analytics to review your history."}
+          {resultSaveState === "error" && resultSaveError}
+        </div>
+
         <div className="mt-8 overflow-x-auto rounded-2xl border border-emerald-200">
           <table className="w-full min-w-[640px] border-collapse text-center text-sm">
             <thead>
@@ -393,14 +479,17 @@ export default function Home() {
                   </th>
                   {resultColumnRange.map((col) => {
                     const key = `${row}-${col}`;
-                    const isWeakSpot = wrongPositions.has(key);
+                    const isTimeoutSpot = timeoutPositions.has(key);
+                    const isWrongSpot = wrongPositions.has(key) && !isTimeoutSpot;
 
                     return (
                       <td
                         key={key}
                         className={`border px-2 py-2 ${
-                          isWeakSpot
-                            ? "border-red-400 bg-red-100 font-bold text-red-800"
+                          isTimeoutSpot
+                            ? "border-orange-400 bg-orange-100 font-bold text-orange-900"
+                            : isWrongSpot
+                              ? "border-red-400 bg-red-100 font-bold text-red-800"
                             : "border-emerald-200 text-emerald-900"
                         }`}
                       >
@@ -421,7 +510,10 @@ export default function Home() {
               {attempts
                 .filter((attempt) => !attempt.correct)
                 .map((attempt, idx) => (
-                  <li key={`${attempt.question.left}-${attempt.question.right}-${idx}`}>
+                  <li
+                    key={`${attempt.question.left}-${attempt.question.right}-${idx}`}
+                    className={attempt.reason === "timeout" ? "text-orange-800" : "text-red-800"}
+                  >
                     {attempt.question.left} × {attempt.question.right} = {attempt.expected} ({" "}
                     {attempt.reason === "timeout" ? "took too long" : "wrong answer"})
                   </li>
@@ -431,6 +523,12 @@ export default function Home() {
         )}
 
         <div className="mt-8 flex flex-wrap gap-3">
+          <Link
+            href="/results"
+            className="rounded-xl border border-slate-300 px-5 py-3 font-semibold text-slate-900 transition hover:border-slate-400 hover:bg-slate-50"
+          >
+            View analytics
+          </Link>
           <button
             type="button"
             onClick={() => {
