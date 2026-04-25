@@ -28,7 +28,7 @@ const QUESTION_TIME_LIMIT_MS = 10_000;
 const CORRECT_FEEDBACK_MS = 900;
 const INCORRECT_FEEDBACK_MS = 2600;
 const TABLE_MIN = 1;
-const TABLE_MAX = 20;
+const TABLE_MAX = 10;
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
