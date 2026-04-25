@@ -44,6 +44,10 @@ function buildQuestions(config: QuizConfig): Question[] {
   }));
 }
 
+function formatTestOptions(config: QuizConfig): string {
+  return `${config.minTable} to ${config.maxTable} • ${config.questionCount} questions`;
+}
+
 export default function Home() {
   const [phase, setPhase] = useState<Phase>("setup");
 
@@ -447,6 +451,11 @@ export default function Home() {
         <p className="mt-2 text-emerald-800">
           Score: {correctCount}/{attempts.length} correct
         </p>
+        {config && (
+          <p className="mt-1 text-emerald-700">
+            Test options: {formatTestOptions(config)}
+          </p>
+        )}
         <p className="text-emerald-800">
           {wrongCount === 0
             ? "Great job. No weak spots found."
@@ -459,8 +468,8 @@ export default function Home() {
           {resultSaveState === "error" && resultSaveError}
         </div>
 
-        <div className="mt-8 overflow-x-auto rounded-2xl border border-emerald-200">
-          <table className="w-full min-w-[640px] border-collapse text-center text-sm">
+        <div className="mt-8 max-h-[70vh] max-w-full overflow-auto rounded-2xl border border-emerald-200">
+          <table className="w-full min-w-[680px] border-collapse text-center text-sm">
             <thead>
               <tr className="bg-emerald-100 text-emerald-900">
                 <th className="border border-emerald-200 px-2 py-2">×</th>

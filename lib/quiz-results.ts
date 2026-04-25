@@ -6,6 +6,8 @@ export type QuizConfig = {
   questionCount: number;
 };
 
+export type QuizTestOptions = QuizConfig;
+
 export type QuizAttempt = {
   question: {
     left: number;
@@ -30,6 +32,7 @@ export type QuizResultInput = {
   createdAt: Date;
   userName: string;
   config: QuizConfig;
+  testOptions: QuizTestOptions;
   attempts: QuizAttempt[];
   score: QuizScore;
 };
@@ -39,8 +42,18 @@ export type QuizResultRecord = {
   createdAt: string;
   userName: string;
   config: QuizConfig;
+  testOptions: QuizTestOptions;
   attempts: QuizAttempt[];
   score: QuizScore;
+};
+
+export type UserAnalytics = {
+  name: string;
+  totalResults: number;
+  averageCorrect: number;
+  averageAccuracy: number;
+  latestAccuracy: number;
+  latestTestOptions: QuizTestOptions;
 };
 
 export type MissedFactAnalytics = {
@@ -60,6 +73,7 @@ export type QuizAnalytics = {
   averageCorrect: number;
   averageAccuracy: number;
   recentResults: QuizResultRecord[];
+  userSummaries: UserAnalytics[];
   topMissedFacts: MissedFactAnalytics[];
 };
 
@@ -70,6 +84,7 @@ type LegacyQuizResultDocument = {
   createdAt?: unknown;
   userName?: unknown;
   config?: unknown;
+  testOptions?: unknown;
   attempts?: unknown;
   score?: unknown;
 };
@@ -180,12 +195,14 @@ async function getCollection() {
 function serializeResult(document: LegacyQuizResultDocument): QuizResultRecord {
   const attempts = normalizeAttempts(document.attempts);
   const score = normalizeScore(document.score, attempts);
+  const testOptions = normalizeConfig(document.testOptions ?? document.config);
 
   return {
     id: document._id.toHexString(),
     createdAt: normalizeDate(document.createdAt),
     userName: normalizeUserName(document.userName),
     config: normalizeConfig(document.config),
+    testOptions,
     attempts,
     score,
   };
@@ -203,6 +220,7 @@ export async function saveQuizResult(input: {
     createdAt: new Date(),
     userName: input.userName,
     config: input.config,
+    testOptions: input.config,
     attempts: input.attempts,
     score,
   });
@@ -214,6 +232,18 @@ export async function getQuizAnalytics(limit = 12): Promise<QuizAnalytics> {
   const collection = await getCollection();
   const documents = (await collection.find({}).sort({ createdAt: -1 }).toArray()) as LegacyQuizResultDocument[];
   const recentResults = documents.slice(0, limit).map(serializeResult);
+  const userMap = new Map<
+    string,
+    {
+      name: string;
+      totalResults: number;
+      totalCorrect: number;
+      totalQuestions: number;
+      latestAccuracy: number;
+      latestTestOptions: QuizTestOptions;
+      latestCreatedAt: string;
+    }
+  >();
 
   let totalCorrect = 0;
   let totalWrong = 0;
@@ -222,13 +252,32 @@ export async function getQuizAnalytics(limit = 12): Promise<QuizAnalytics> {
   const factMap = new Map<string, MissedFactAnalytics>();
 
   for (const document of documents) {
+    const result = serializeResult(document);
     const attempts = normalizeAttempts(document.attempts);
-    const score = normalizeScore(document.score, attempts);
+    const score = result.score;
 
     totalCorrect += score.correct;
     totalWrong += score.wrong;
     totalTimeouts += score.timeout;
     totalQuestions += score.total;
+
+    const userKey = result.userName.toLowerCase();
+    const existingUser = userMap.get(userKey);
+    if (existingUser) {
+      existingUser.totalResults += 1;
+      existingUser.totalCorrect += score.correct;
+      existingUser.totalQuestions += score.total;
+    } else {
+      userMap.set(userKey, {
+        name: result.userName,
+        totalResults: 1,
+        totalCorrect: score.correct,
+        totalQuestions: score.total,
+        latestAccuracy: score.accuracy,
+        latestTestOptions: result.testOptions,
+        latestCreatedAt: result.createdAt,
+      });
+    }
 
     for (const attempt of attempts) {
       if (attempt.correct) {
@@ -257,6 +306,20 @@ export async function getQuizAnalytics(limit = 12): Promise<QuizAnalytics> {
 
   const averageCorrect = documents.length === 0 ? 0 : Math.round((totalCorrect / documents.length) * 10) / 10;
   const averageAccuracy = totalQuestions === 0 ? 0 : Math.round((totalCorrect / totalQuestions) * 1000) / 10;
+  const userSummaries = Array.from(userMap.values())
+    .map((summary) => ({
+      name: summary.name,
+      totalResults: summary.totalResults,
+      averageCorrect:
+        summary.totalResults === 0 ? 0 : Math.round((summary.totalCorrect / summary.totalResults) * 10) / 10,
+      averageAccuracy:
+        summary.totalQuestions === 0 ? 0 : Math.round((summary.totalCorrect / summary.totalQuestions) * 1000) / 10,
+      latestAccuracy: summary.latestAccuracy,
+      latestTestOptions: summary.latestTestOptions,
+      latestCreatedAt: summary.latestCreatedAt,
+    }))
+    .sort((left, right) => right.latestCreatedAt.localeCompare(left.latestCreatedAt) || left.name.localeCompare(right.name))
+    .map(({ latestCreatedAt, ...summary }) => (latestCreatedAt, summary));
   const topMissedFacts = Array.from(factMap.values())
     .sort((left, right) => right.misses - left.misses || right.timeouts - left.timeouts || right.wrongs - left.wrongs)
     .slice(0, 10);
@@ -270,6 +333,7 @@ export async function getQuizAnalytics(limit = 12): Promise<QuizAnalytics> {
     averageCorrect,
     averageAccuracy,
     recentResults,
+    userSummaries,
     topMissedFacts,
   };
 }

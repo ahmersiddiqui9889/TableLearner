@@ -14,6 +14,10 @@ function formatPercent(value: number): string {
   return `${value.toFixed(1)}%`;
 }
 
+function formatTestOptions(config: { minTable: number; maxTable: number; questionCount: number }): string {
+  return `${config.minTable} to ${config.maxTable} • ${config.questionCount} questions`;
+}
+
 export default async function ResultsPage() {
   let analytics: QuizAnalytics;
 
@@ -90,8 +94,10 @@ export default async function ResultsPage() {
                 </p>
               </article>
               <article className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                <p className="text-sm font-medium text-slate-500">Accuracy</p>
-                <p className="mt-2 text-3xl font-bold text-slate-900">{formatPercent(analytics.averageAccuracy)}</p>
+                <p className="text-sm font-medium text-slate-500">Latest test accuracy</p>
+                <p className="mt-2 text-3xl font-bold text-slate-900">
+                  {formatPercent(analytics.recentResults[0]?.score.accuracy ?? 0)}
+                </p>
               </article>
               <article className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <p className="text-sm font-medium text-slate-500">Wrong answers</p>
@@ -106,13 +112,13 @@ export default async function ResultsPage() {
             <section className="mt-10 grid gap-8 xl:grid-cols-[1.5fr_1fr]">
               <div className="rounded-2xl border border-slate-200 bg-white p-5">
                 <h2 className="text-xl font-semibold text-slate-900">Recent sessions</h2>
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+                <div className="mt-4 max-h-[28rem] max-w-full overflow-auto">
+                  <table className="w-full min-w-[820px] border-collapse text-left text-sm">
                     <thead>
                       <tr className="border-b border-slate-200 text-slate-500">
                         <th className="px-3 py-2">Date</th>
                         <th className="px-3 py-2">Name</th>
-                        <th className="px-3 py-2">Range</th>
+                        <th className="px-3 py-2">Test options</th>
                         <th className="px-3 py-2">Score</th>
                         <th className="px-3 py-2">Accuracy</th>
                         <th className="px-3 py-2">Wrong</th>
@@ -124,9 +130,7 @@ export default async function ResultsPage() {
                         <tr key={result.id} className="border-b border-slate-100 last:border-b-0">
                           <td className="px-3 py-3 text-slate-700">{formatDate(result.createdAt)}</td>
                           <td className="px-3 py-3 text-slate-700">{result.userName}</td>
-                          <td className="px-3 py-3 text-slate-700">
-                            {result.config.minTable} to {result.config.maxTable}
-                          </td>
+                          <td className="px-3 py-3 text-slate-700">{formatTestOptions(result.testOptions)}</td>
                           <td className="px-3 py-3 font-semibold text-slate-900">
                             {result.score.correct}/{result.score.total}
                           </td>
@@ -141,7 +145,43 @@ export default async function ResultsPage() {
               </div>
 
               <aside className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                <h2 className="text-xl font-semibold text-slate-900">Most missed facts</h2>
+                <h2 className="text-xl font-semibold text-slate-900">User summary</h2>
+                <div className="mt-4 max-h-[28rem] max-w-full overflow-auto rounded-2xl border border-slate-200 bg-white">
+                  <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 text-slate-500">
+                        <th className="px-3 py-2">Name</th>
+                        <th className="px-3 py-2">Tests</th>
+                        <th className="px-3 py-2">Avg correct</th>
+                        <th className="px-3 py-2">Avg accuracy</th>
+                        <th className="px-3 py-2">Latest accuracy</th>
+                        <th className="px-3 py-2">Latest options</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {analytics.userSummaries.length === 0 ? (
+                        <tr>
+                          <td className="px-3 py-4 text-slate-600" colSpan={6}>
+                            No user summaries available yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        analytics.userSummaries.map((user) => (
+                          <tr key={user.name} className="border-b border-slate-100 last:border-b-0">
+                            <td className="px-3 py-3 font-medium text-slate-900">{user.name}</td>
+                            <td className="px-3 py-3 text-slate-700">{user.totalResults}</td>
+                            <td className="px-3 py-3 text-slate-700">{user.averageCorrect.toFixed(1)}</td>
+                            <td className="px-3 py-3 text-slate-700">{formatPercent(user.averageAccuracy)}</td>
+                            <td className="px-3 py-3 text-slate-700">{formatPercent(user.latestAccuracy)}</td>
+                            <td className="px-3 py-3 text-slate-700">{formatTestOptions(user.latestTestOptions)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <h2 className="mt-8 text-xl font-semibold text-slate-900">Most missed facts</h2>
                 <div className="mt-4 space-y-3">
                   {analytics.topMissedFacts.length === 0 ? (
                     <p className="text-sm text-slate-600">No weak facts recorded yet.</p>
