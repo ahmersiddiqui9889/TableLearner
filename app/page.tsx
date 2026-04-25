@@ -76,6 +76,12 @@ export default function Home() {
 
   const wrongCount = attempts.filter((attempt) => !attempt.correct).length;
   const correctCount = attempts.length - wrongCount;
+  const resultMinTable = config?.minTable ?? TABLE_MIN;
+  const resultMaxTable = config?.maxTable ?? TABLE_MAX;
+  const resultRange = Array.from(
+    { length: resultMaxTable - resultMinTable + 1 },
+    (_, idx) => resultMinTable + idx
+  );
 
   function startQuiz(nextConfig: QuizConfig) {
     const generatedQuestions = buildQuestions(nextConfig);
@@ -364,7 +370,7 @@ export default function Home() {
             <thead>
               <tr className="bg-emerald-100 text-emerald-900">
                 <th className="border border-emerald-200 px-2 py-2">×</th>
-                {Array.from({ length: 10 }, (_, idx) => idx + 1).map((n) => (
+                {resultRange.map((n) => (
                   <th key={n} className="border border-emerald-200 px-2 py-2">
                     {n}
                   </th>
@@ -372,12 +378,12 @@ export default function Home() {
               </tr>
             </thead>
             <tbody>
-              {Array.from({ length: 10 }, (_, rowIdx) => rowIdx + 1).map((row) => (
+              {resultRange.map((row) => (
                 <tr key={row}>
                   <th className="border border-emerald-200 bg-emerald-50 px-2 py-2 text-emerald-900">
                     {row}
                   </th>
-                  {Array.from({ length: 10 }, (_, colIdx) => colIdx + 1).map((col) => {
+                  {resultRange.map((col) => {
                     const key = `${row}-${col}`;
                     const isWeakSpot = wrongPositions.has(key);
 
