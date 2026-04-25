@@ -28,7 +28,9 @@ const QUESTION_TIME_LIMIT_MS = 10_000;
 const CORRECT_FEEDBACK_MS = 900;
 const INCORRECT_FEEDBACK_MS = 2600;
 const TABLE_MIN = 1;
-const TABLE_MAX = 10;
+const TABLE_END_MAX = 1000;
+const TABLE_MULTIPLIER_MIN = 1;
+const TABLE_MULTIPLIER_MAX = 10;
 
 function randomInt(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -37,7 +39,7 @@ function randomInt(min: number, max: number): number {
 function buildQuestions(config: QuizConfig): Question[] {
   return Array.from({ length: config.questionCount }, () => ({
     left: randomInt(config.minTable, config.maxTable),
-    right: randomInt(TABLE_MIN, TABLE_MAX),
+    right: randomInt(TABLE_MULTIPLIER_MIN, TABLE_MULTIPLIER_MAX),
   }));
 }
 
@@ -78,9 +80,13 @@ export default function Home() {
   const correctCount = attempts.length - wrongCount;
   const resultMinTable = config?.minTable ?? TABLE_MIN;
   const resultMaxTable = config?.maxTable ?? TABLE_MAX;
-  const resultRange = Array.from(
+  const resultRowRange = Array.from(
     { length: resultMaxTable - resultMinTable + 1 },
     (_, idx) => resultMinTable + idx
+  );
+  const resultColumnRange = Array.from(
+    { length: TABLE_MULTIPLIER_MAX - TABLE_MULTIPLIER_MIN + 1 },
+    (_, idx) => TABLE_MULTIPLIER_MIN + idx
   );
 
   function startQuiz(nextConfig: QuizConfig) {
@@ -113,8 +119,10 @@ export default function Home() {
       return;
     }
 
-    if (minTable < TABLE_MIN || maxTable > TABLE_MAX || minTable > maxTable) {
-      setFormError("Table range must be between 1 and 20, and start cannot be greater than end.");
+    if (minTable < TABLE_MIN || maxTable > TABLE_END_MAX || minTable > maxTable) {
+      setFormError(
+        "Table range must be between 1 and 1000, and start cannot be greater than end."
+      );
       return;
     }
 
@@ -255,7 +263,7 @@ export default function Home() {
               <input
                 type="number"
                 min={1}
-                max={20}
+                max={TABLE_END_MAX}
                 value={minTableInput}
                 onChange={(event) => setMinTableInput(event.target.value)}
                 className="rounded-xl border border-emerald-300 px-3 py-2 outline-none focus:border-emerald-500"
@@ -267,7 +275,7 @@ export default function Home() {
               <input
                 type="number"
                 min={1}
-                max={20}
+                max={TABLE_END_MAX}
                 value={maxTableInput}
                 onChange={(event) => setMaxTableInput(event.target.value)}
                 className="rounded-xl border border-emerald-300 px-3 py-2 outline-none focus:border-emerald-500"
@@ -370,7 +378,7 @@ export default function Home() {
             <thead>
               <tr className="bg-emerald-100 text-emerald-900">
                 <th className="border border-emerald-200 px-2 py-2">×</th>
-                {resultRange.map((n) => (
+                {resultColumnRange.map((n) => (
                   <th key={n} className="border border-emerald-200 px-2 py-2">
                     {n}
                   </th>
@@ -378,12 +386,12 @@ export default function Home() {
               </tr>
             </thead>
             <tbody>
-              {resultRange.map((row) => (
+              {resultRowRange.map((row) => (
                 <tr key={row}>
                   <th className="border border-emerald-200 bg-emerald-50 px-2 py-2 text-emerald-900">
                     {row}
                   </th>
-                  {resultRange.map((col) => {
+                  {resultColumnRange.map((col) => {
                     const key = `${row}-${col}`;
                     const isWeakSpot = wrongPositions.has(key);
 
